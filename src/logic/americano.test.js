@@ -11,6 +11,7 @@ import {
   americanoMatchesPlayed,
   canFinishAnyRound,
   roundsShortfall,
+  matchesBehind,
   finishedSubtitle,
   finishNowMessage,
   restBalance,
@@ -895,6 +896,25 @@ describe("roundsShortfall / finalizar antes de tiempo", () => {
   test("maxRounds sin precalculadas", () => {
     expect(roundsShortfall({ status: "playing", roundNum: 3, rounds: [{}, {}], config: { maxRounds: 6 } })).toEqual({ played: 3, total: 6 });
   });
+  test("matchesBehind: nombra a quien jugó menos partidos (cuenta la ronda en curso)", () => {
+    const [a, b, c, d, e] = ["A", "B", "C", "D", "E"].map((name, id) => ({ id, name }));
+    const court = (x) => ({ pairA: [x[0], x[1]], pairB: [x[2], x[3]] });
+    const t = {
+      status: "playing", config: { mode: "individual" }, players: [a, b, c, d, e],
+      rounds: [{ courts: [court([a, b, c, d])] }], currentRound: [court([a, b, c, e])],
+    };
+    expect(matchesBehind(t)).toEqual(["D", "E"]);
+    expect(matchesBehind({ ...t, players: [a, b, c], currentRound: [] })).toEqual([]);
+  });
+  test("finishNowMessage nombra a quienes jugaron menos", () => {
+    const [a, b, c, d, e] = ["A", "B", "C", "D", "E"].map((name, id) => ({ id, name }));
+    const t = {
+      status: "playing", roundNum: 2, config: { mode: "individual" }, players: [a, b, c, d, e],
+      precomputedRounds: [{}, {}, {}, {}],
+      rounds: [{ courts: [{ pairA: [a, b], pairB: [c, d] }] }], currentRound: [{ pairA: [a, b], pairB: [c, e] }],
+    };
+    expect(finishNowMessage(t)).toContain("Jugaron menos partidos que el resto: D, E.");
+  });
   test("finishedSubtitle y finishNowMessage", () => {
     const t = { status: "finished", roundNum: 3, rounds: [{}, {}], precomputedRounds: four };
     expect(finishedSubtitle(t)).toBe("🏁 Torneo finalizado · 2 de 4 rondas");
@@ -1111,5 +1131,14 @@ describe("clearCourtResult", () => {
   test("no modifica la ronda original", () => {
     clearCourtResult(round, 0);
     expect(round[0].saved).toBe(true);
+  });
+});
+
+describe("Reglas con torneo finalizado antes de tiempo", () => {
+  test("dice cuántas rondas se previeron y cuántas se jugaron", async () => {
+    const { generateRules } = await import("./constants.js");
+    const r = generateRules("americano", { matchmaking: "americano", mode: "individual" }, { numRounds: 4, playedRounds: 2 }).join(" ");
+    expect(r).toContain("Se previeron 4 rondas y el torneo se finalizó antes de tiempo, tras jugar 2.");
+    expect(r).not.toContain("El torneo tiene 2 rondas en total");
   });
 });

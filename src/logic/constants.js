@@ -114,7 +114,9 @@ export function generateRules(type, config, context = {}) {
       } else {
         rotationDesc = "Modo parejas: las parejas rotan juntas según su clasificación.";
       }
-      const roundsDesc = numRounds
+      const roundsDesc = numRounds && context.playedRounds
+        ? `Se previeron ${numRounds} rondas y el torneo se finalizó antes de tiempo, tras jugar ${context.playedRounds}.`
+        : numRounds
         ? `El torneo tiene ${numRounds} rondas en total.`
         : config.maxRounds
           ? `El torneo tiene ${config.maxRounds} rondas en total.`

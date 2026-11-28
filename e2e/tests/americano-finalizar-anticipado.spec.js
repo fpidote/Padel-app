@@ -17,8 +17,9 @@ const done = { pairA: [players[0], players[1]], pairB: [players[2], players[3]],
 const template = { pairA: [players[0], players[1]], pairB: [players[2], players[3]], scoreA: "", scoreB: "", saved: false };
 
 // Torneo de 4 rondas precalculadas, jugando la ronda `roundNum` con la pista en el estado dado
-function tournament({ roundNum, court = done, status = "playing", rounds }) {
+function tournament({ roundNum, court = done, status = "playing", rounds, extra = {} }) {
   return {
+    ...extra,
     status,
     roundNum,
     players,
@@ -94,4 +95,30 @@ test("con una pista en corrección no se ofrece avanzar ni finalizar", async ({ 
   await expect(page.getByText(/Ronda 2 de 4/).first()).toBeVisible({ timeout: 8000 });
   await expect(page.getByRole("button", { name: /Siguiente Ronda/ })).toHaveCount(0);
   await expect(page.getByTestId("btn-finalizar-ahora")).toHaveCount(0);
+});
+
+test("al finalizar antes se ocultan los avisos del sorteo de rondas no jugadas y Reglas lo cuenta bien", async ({ page }) => {
+  const roundWarnings = [
+    { round: 1, constraint: "court_repeat", message: "Ronda 1: aviso viejo" },
+    { round: 4, constraint: "court_repeat", message: "Ronda 4: aviso de ronda no jugada" },
+  ];
+  await seedTournament(CODE, tournament({ roundNum: 3, status: "finished", extra: { roundWarnings } }));
+  await entrarComoOrganizador(page);
+  await page.getByText("Avisos del sorteo").click();
+  await expect(page.getByText("Ronda 1: aviso viejo")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText("Ronda 4: aviso de ronda no jugada")).toHaveCount(0);
+  await page.getByRole("button", { name: /Reglas/ }).click();
+  await expect(page.getByText("Se previeron 4 rondas y el torneo se finalizó antes de tiempo, tras jugar 2.")).toBeVisible();
+});
+
+test("con descansos desiguales el aviso nombra a quien jugó menos partidos", async ({ page }) => {
+  const eve = { id: 4, name: "Eve", level: 1, pts: 0, gf: 0, gc: 0 };
+  // Eve descansó en la ronda 1 y juega la 2 (en la 1 jugaron Alice, Bob, Carol y Dave)
+  const jugando = { ...done, pairB: [players[2], eve] };
+  await seedTournament(CODE, tournament({ roundNum: 2, court: jugando, extra: { players: [...players, eve] } }));
+  await entrarComoOrganizador(page);
+  await page.getByTestId("btn-finalizar-ahora").click();
+  await expect(page.locator(".fixed.inset-0").getByText(/Jugaron menos partidos que el resto: (Dave|Eve)/)).toBeVisible({ timeout: 8000 });
+  await page.locator(".fixed.inset-0").getByRole("button", { name: "Finalizar", exact: true }).click();
+  await expect(page.getByTestId("aviso-finalizado-antes")).toContainText("Jugaron menos partidos que el resto:", { timeout: 8000 });
 });

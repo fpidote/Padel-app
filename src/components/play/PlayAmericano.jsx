@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useContext } from "react";
 import { generateRules, TOURNAMENT_TYPES } from "../../logic/constants";
 import { pk } from "../../logic/utils";
 import { standingsLabels } from "../../logic/standings";
-import { buildRoundAmericano, americanoStandings, americanoPodium, americanoMatchesPlayed, canFinishAnyRound, startEditCourt, clearCourtResult, adminCourtView, roundAllSaved, standingsTitle, hasStandingsData, anyoneRests, courtLabel, americanoTotalRounds, roundsShortfall, finishedSubtitle, finishNowMessage } from "../../logic/americano";
+import { buildRoundAmericano, americanoStandings, americanoPodium, americanoMatchesPlayed, canFinishAnyRound, startEditCourt, clearCourtResult, adminCourtView, roundAllSaved, standingsTitle, hasStandingsData, anyoneRests, courtLabel, americanoTotalRounds, roundsShortfall, matchesBehind, finishedSubtitle, finishNowMessage } from "../../logic/americano";
 import { THeader, Tabs, SimpleModal } from "../shared/Components";
 import { RoleContext } from "../shared/RoleContext";
 import { helperAllows } from "../../logic/helpers";
@@ -267,6 +267,8 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
   const podium = isFinished ? americanoPodium(standings) : null;
   // Finalizado antes de la última ronda: las rondas que no se jugaron no se enseñan como futuras
   const early = isFinished ? roundsShortfall(t) : null;
+  // Terminado antes de tiempo: los avisos del sorteo de rondas que no se jugaron ya no importan
+  const shownWarnings = (t.roundWarnings || []).filter((w) => !early || !w.round || w.round <= t.rounds.length);
   const shownPre = early ? t.precomputedRounds?.slice(0, t.rounds.length) : t.precomputedRounds;
   // Terminado: se enseña la última ronda jugada en lugar de una ronda actual que ya no existe
   const shownRound = viewingRound ?? (isFinished && t.rounds?.length ? t.rounds.length : null);
@@ -296,8 +298,8 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
         onEdit={isAdmin ? onEditTournament : undefined}
       />
       <div className="p-4">
-        {isAdmin && t.roundWarnings?.length > 0 && (
-          <WarningsBanner warnings={t.roundWarnings} manual={t.config.matchmaking === "manual"} />
+        {isAdmin && shownWarnings.length > 0 && (
+          <WarningsBanner warnings={shownWarnings} manual={t.config.matchmaking === "manual"} />
         )}
         <Tabs
           tabs={[
@@ -315,7 +317,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
         {tab === "courts" && (
           <>
             {podium?.champion && <PodiumCard podium={podium} hasThird={!!podium.third} finished />}
-            <EarlyFinishNotice shortfall={early} />
+            <EarlyFinishNotice shortfall={early} behind={early ? matchesBehind(t) : []} />
             {/* ── Filtro por jugador ── */}
             <div className="w-full sm:max-w-xs mb-4">
               <label className="text-xs text-gray-500 font-semibold block mb-1.5">🔍 Filtrar por jugador</label>
@@ -464,7 +466,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
           </>
         )}
         {tab === "standings" && (
-          <StandingsAmericano labels={standingsLabels(t.config)} rows={standings} rounds={t.rounds} podium={podium} finished={isFinished} early={early} roundNum={t.roundNum} useLevels={!!t.config.useLevels && t.config.mode !== "pairs"} isAdmin={seeLevels} showLevelsToggle={showLevelsEff} setShowLevelsToggle={setShowLevelsToggle} />
+          <StandingsAmericano labels={standingsLabels(t.config)} rows={standings} rounds={t.rounds} podium={podium} finished={isFinished} early={early} behind={early ? matchesBehind(t) : []} roundNum={t.roundNum} useLevels={!!t.config.useLevels && t.config.mode !== "pairs"} isAdmin={seeLevels} showLevelsToggle={showLevelsEff} setShowLevelsToggle={setShowLevelsToggle} />
         )}
         {tab === "history" && (
           <>
@@ -490,7 +492,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
               Reglas del Torneo Americano
             </h3>
             <ul className="text-[#cbd5e1] text-sm leading-[1.6] pl-5 list-disc">
-              {generateRules(t.type, t.config, { numRounds: early ? early.played : t.precomputedRounds?.length }).map((rule, i) => (
+              {generateRules(t.type, t.config, { numRounds: early ? early.total : t.precomputedRounds?.length, playedRounds: early?.played }).map((rule, i) => (
                 <li key={i} className="mb-2.5">
                   {rule}
                 </li>
@@ -1293,20 +1295,20 @@ function WarningsBanner({ warnings, manual }) {
   );
 }
 
-function EarlyFinishNotice({ shortfall }) {
+function EarlyFinishNotice({ shortfall, behind = [] }) {
   if (!shortfall) return null;
   return (
     <div data-testid="aviso-finalizado-antes" className="mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[13px] font-semibold">
-      ⚠️ Torneo finalizado antes de tiempo: se jugaron {shortfall.played} de {shortfall.total} rondas. La clasificación cuenta solo las rondas jugadas.
+      ⚠️ Torneo finalizado antes de tiempo: se jugaron {shortfall.played} de {shortfall.total} rondas. La clasificación cuenta solo las rondas jugadas.{behind.length > 0 && ` Jugaron menos partidos que el resto: ${behind.join(", ")}.`}
     </div>
   );
 }
 
-function StandingsAmericano({ rows, rounds, podium, finished, early, roundNum, useLevels, isAdmin, showLevelsToggle, setShowLevelsToggle, labels }) {
+function StandingsAmericano({ rows, rounds, podium, finished, early, behind, roundNum, useLevels, isAdmin, showLevelsToggle, setShowLevelsToggle, labels }) {
   return (
     <>
     {podium?.champion && <PodiumCard podium={podium} hasThird={!!podium.third} finished />}
-    <EarlyFinishNotice shortfall={early} />
+    <EarlyFinishNotice shortfall={early} behind={behind} />
     <div className="bg-[#0f172a] rounded-xl overflow-hidden mb-4">
       <div className="pt-3.5 px-4 pb-1 flex items-center justify-between">
         <div className="font-extrabold text-[15px] text-[#f1f5f9]">{standingsTitle(roundNum, finished)}</div>

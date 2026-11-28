@@ -648,6 +648,16 @@ export function roundsShortfall(t) {
   return total && played < total ? { played, total } : null;
 }
 
+// Quiénes han jugado menos partidos que el resto (descansos desiguales). En juego cuenta la ronda en curso.
+export function matchesBehind(t) {
+  const rounds = [...(t?.rounds || []), ...(t?.status !== "finished" && t?.currentRound?.length ? [{ courts: t.currentRound }] : [])];
+  const isPairs = t?.config?.mode === "pairs";
+  const rows = (isPairs ? t?.pairs : t?.players) || [];
+  const played = rows.map((p) => ({ name: isPairs ? `${p.p1} / ${p.p2}` : p.name, n: americanoMatchesPlayed(p.id, rounds) }));
+  const max = Math.max(0, ...played.map((p) => p.n));
+  return played.filter((p) => p.n < max).map((p) => p.name);
+}
+
 export function finishedSubtitle(t) {
   const s = roundsShortfall(t);
   return s ? `🏁 Torneo finalizado · ${s.played} de ${s.total} rondas` : "🏁 Torneo finalizado";
@@ -657,7 +667,9 @@ export function finishNowMessage(t) {
   const s = roundsShortfall(t);
   if (!s) return "Al finalizar el torneo los resultados de esta ronda se cierran y ya no se podrán modificar. ¿Finalizar el torneo?";
   const left = s.total - s.played;
-  return `Solo se han jugado ${s.played} de ${s.total} rondas planteadas. ${left === 1 ? "La ronda restante no se jugará" : `Las ${left} restantes no se jugarán`} y la clasificación final se calculará con las rondas jugadas. Los resultados ya no se podrán modificar. ¿Finalizar el torneo?`;
+  const behind = matchesBehind(t);
+  const uneven = behind.length ? ` Jugaron menos partidos que el resto: ${behind.join(", ")}.` : "";
+  return `Solo se han jugado ${s.played} de ${s.total} rondas planteadas. ${left === 1 ? "La ronda restante no se jugará" : `Las ${left} restantes no se jugarán`} y la clasificación final se calculará con las rondas jugadas.${uneven} Los resultados ya no se podrán modificar. ¿Finalizar el torneo?`;
 }
 
 // Mensaje de error si la cantidad de rondas no vale, o null si es válida.
