@@ -10,6 +10,9 @@ import {
   americanoPodium,
   americanoMatchesPlayed,
   canFinishAnyRound,
+  roundsShortfall,
+  finishedSubtitle,
+  finishNowMessage,
   restBalance,
   anyoneRests,
   americanoTotalRounds,
@@ -863,13 +866,43 @@ describe("canFinishAnyRound", () => {
     expect(canFinishAnyRound({ ...base, roundNum: 1 })).toBe(false);
   });
 
-  test("con rondas fijadas o precalculadas no aplica: ya hay un botón de Finalizar en la última", () => {
-    expect(canFinishAnyRound({ ...base, config: { maxRounds: 4 } })).toBe(false);
-    expect(canFinishAnyRound({ ...base, precomputedRounds: [{}, {}, {}] })).toBe(false);
+  test("con rondas fijadas o precalculadas también se puede finalizar antes de la última", () => {
+    expect(canFinishAnyRound({ ...base, config: { maxRounds: 4 } })).toBe(true);
+    expect(canFinishAnyRound({ ...base, precomputedRounds: [{}, {}, {}, {}] })).toBe(true);
+    expect(canFinishAnyRound({ ...base, precomputedRounds: [{}, {}, {}, {}], roundNum: 1 })).toBe(false);
   });
 
   test("un torneo ya finalizado no se vuelve a ofrecer", () => {
     expect(canFinishAnyRound({ ...base, status: "finished" })).toBe(false);
+  });
+});
+
+describe("roundsShortfall / finalizar antes de tiempo", () => {
+  const four = [{}, {}, {}, {}];
+  test("en juego, ronda 2 de 4: faltan rondas", () => {
+    expect(roundsShortfall({ status: "playing", roundNum: 2, rounds: [{}], precomputedRounds: four })).toEqual({ played: 2, total: 4 });
+  });
+  test("finalizado antes de tiempo: cuenta las rondas cerradas", () => {
+    expect(roundsShortfall({ status: "finished", roundNum: 3, rounds: [{}, {}], precomputedRounds: four })).toEqual({ played: 2, total: 4 });
+  });
+  test("finalizado completo o antiguo: sin faltante", () => {
+    expect(roundsShortfall({ status: "finished", roundNum: 5, rounds: four, precomputedRounds: four })).toBeNull();
+    expect(roundsShortfall({ status: "finished", roundNum: 5, rounds: four, config: { maxRounds: 4 } })).toBeNull();
+  });
+  test("ilimitadas: sin total, sin faltante", () => {
+    expect(roundsShortfall({ status: "playing", roundNum: 3, rounds: [{}, {}], config: { maxRounds: null } })).toBeNull();
+  });
+  test("maxRounds sin precalculadas", () => {
+    expect(roundsShortfall({ status: "playing", roundNum: 3, rounds: [{}, {}], config: { maxRounds: 6 } })).toEqual({ played: 3, total: 6 });
+  });
+  test("finishedSubtitle y finishNowMessage", () => {
+    const t = { status: "finished", roundNum: 3, rounds: [{}, {}], precomputedRounds: four };
+    expect(finishedSubtitle(t)).toBe("🏁 Torneo finalizado · 2 de 4 rondas");
+    expect(finishedSubtitle({ ...t, rounds: four })).toBe("🏁 Torneo finalizado");
+    const m = finishNowMessage({ status: "playing", roundNum: 2, rounds: [{}], precomputedRounds: four });
+    expect(m).toContain("2 de 4");
+    expect(m).toContain("Las 2 restantes");
+    expect(finishNowMessage({ status: "playing", roundNum: 2, config: {} })).toMatch(/^Al finalizar el torneo/);
   });
 });
 

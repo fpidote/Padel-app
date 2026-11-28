@@ -634,15 +634,30 @@ export function americanoTotalRounds(t) {
   return t?.precomputedRounds?.length || t?.config?.maxRounds || null;
 }
 
-// Sin límite de rondas ("Ilimitadas" en Mexicano y parejas) nadie marca cuál es la última: el organizador
-// decide cuándo cerrar, a partir del mínimo de rondas.
+// El organizador puede cerrar el torneo sin esperar a la última ronda (imprevistos, lluvia, falta de tiempo),
+// a partir del mínimo de rondas. En la última ronda ya existe el botón "Finalizar Torneo".
 export function canFinishAnyRound(t) {
-  return (
-    t?.status !== "finished" &&
-    !t?.config?.maxRounds &&
-    !t?.precomputedRounds?.length &&
-    (t?.roundNum ?? 0) >= MIN_ROUNDS
-  );
+  return t?.status !== "finished" && (t?.roundNum ?? 0) >= MIN_ROUNDS;
+}
+
+// Si el torneo termina (o terminaría) con menos rondas de las planteadas: { played, total }; si no, null.
+// En juego, la ronda en curso cuenta como jugada porque solo se finaliza con todas las pistas guardadas.
+export function roundsShortfall(t) {
+  const total = americanoTotalRounds(t);
+  const played = t?.status === "finished" ? (t.rounds?.length ?? 0) : (t?.roundNum ?? 0);
+  return total && played < total ? { played, total } : null;
+}
+
+export function finishedSubtitle(t) {
+  const s = roundsShortfall(t);
+  return s ? `🏁 Torneo finalizado · ${s.played} de ${s.total} rondas` : "🏁 Torneo finalizado";
+}
+
+export function finishNowMessage(t) {
+  const s = roundsShortfall(t);
+  if (!s) return "Al finalizar el torneo los resultados de esta ronda se cierran y ya no se podrán modificar. ¿Finalizar el torneo?";
+  const left = s.total - s.played;
+  return `Solo se han jugado ${s.played} de ${s.total} rondas planteadas. ${left === 1 ? "La ronda restante no se jugará" : `Las ${left} restantes no se jugarán`} y la clasificación final se calculará con las rondas jugadas. Los resultados ya no se podrán modificar. ¿Finalizar el torneo?`;
 }
 
 // Mensaje de error si la cantidad de rondas no vale, o null si es válida.
