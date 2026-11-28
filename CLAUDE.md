@@ -178,7 +178,7 @@ setT(data);
 ```
 status: "setup"   → usuario configura jugadores/parejas
 status: "playing" → torneo en curso, rondas activas
-status: "finished"→ torneo terminado: Americano, Pozo, Relámpago, Torneo por grupos y Liga lo marcan con un botón "Finalizar torneo" (con confirmación) que cierra los resultados
+status: "finished"→ torneo terminado: Americano, Pozo, Relámpago, Torneo por grupos y Liga lo marcan con un botón "Finalizar torneo" (con confirmación) que cierra los resultados. El Americano también puede finalizarse antes de la última ronda ("🏁 Finalizar torneo ahora", con la ronda en curso guardada y desde la ronda 2): el modal avisa de las rondas no jugadas y, ya finalizado, la cabecera y un cartel (`roundsShortfall`, derivado de `rounds.length < total`, sin campo nuevo) lo indican a todos y no se enseñan las rondas que no se jugaron
 ```
 
 ---

@@ -32,5 +32,5 @@ test("con 3 rondas manuales y maxRounds=2 residual, la ronda 2 no es la última"
 
   await expect(page.getByText("Ronda 2 de 3")).toBeVisible({ timeout: 8000 });
   await expect(page.getByRole("button", { name: /Siguiente Ronda/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Finalizar Torneo/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Finalizar Torneo ✓" })).toHaveCount(0);
 });
