@@ -267,6 +267,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
   const podium = isFinished ? americanoPodium(standings) : null;
   // Finalizado antes de la última ronda: las rondas que no se jugaron no se enseñan como futuras
   const early = isFinished ? roundsShortfall(t) : null;
+  const shownPre = early ? t.precomputedRounds?.slice(0, t.rounds.length) : t.precomputedRounds;
   // Terminado: se enseña la última ronda jugada en lugar de una ronda actual que ya no existe
   const shownRound = viewingRound ?? (isFinished && t.rounds?.length ? t.rounds.length : null);
 
@@ -304,7 +305,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
             ["standings", "🏆 Posiciones"],
             ["history", "📜 Historial"],
             ["rules", "📖 Reglas"],
-            ...(anyoneRests(t.precomputedRounds) ? [["descansos", "💤 Descansos"]] : []),
+            ...(anyoneRests(shownPre) ? [["descansos", "💤 Descansos"]] : []),
           ]}
           active={tab}
           setActive={setTab}
@@ -497,10 +498,10 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
             </ul>
           </div>
         )}
-        {tab === "descansos" && anyoneRests(t.precomputedRounds) && (
+        {tab === "descansos" && anyoneRests(shownPre) && (
           <div className="max-w-lg mx-auto">
             <p className="text-xs text-gray-500 font-semibold mb-3">Jugadores que descansan por ronda</p>
-            {t.precomputedRounds.slice(0, early ? t.rounds.length : undefined).map((round, i) => {
+            {shownPre.map((round, i) => {
               const rNum = i + 1;
               const isCurrent = rNum === t.roundNum;
               const names = round.sittingOut?.length
@@ -986,7 +987,7 @@ function CourtsAmericano({ t, isAdmin, canRename, ls, setLs, allSaved, onSave, o
           icon={isLastRound ? "🏁" : "➔"}
           message={
             isLastRound
-              ? "Al finalizar el torneo los resultados de esta ronda se cierran y ya no se podrán modificar. ¿Finalizar el torneo?"
+              ? finishNowMessage(t)
               : "Al pasar a la siguiente ronda los resultados de esta ronda se cierran y ya no se podrán modificar. ¿Continuar?"
           }
           confirmLabel={isLastRound ? "Finalizar" : "Siguiente ronda"}
