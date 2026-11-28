@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useContext } from "react";
 import { generateRules, TOURNAMENT_TYPES } from "../../logic/constants";
 import { pk } from "../../logic/utils";
 import { standingsLabels } from "../../logic/standings";
-import { buildRoundAmericano, americanoStandings, americanoPodium, americanoMatchesPlayed, canFinishAnyRound, startEditCourt, clearCourtResult, adminCourtView, roundAllSaved, standingsTitle, hasStandingsData, anyoneRests, courtLabel, americanoTotalRounds } from "../../logic/americano";
+import { buildRoundAmericano, americanoStandings, americanoPodium, americanoMatchesPlayed, canFinishAnyRound, startEditCourt, clearCourtResult, adminCourtView, roundAllSaved, standingsTitle, hasStandingsData, anyoneRests, courtLabel, americanoTotalRounds, roundsShortfall, finishedSubtitle, finishNowMessage } from "../../logic/americano";
 import { THeader, Tabs, SimpleModal } from "../shared/Components";
 import { RoleContext } from "../shared/RoleContext";
 import { helperAllows } from "../../logic/helpers";
@@ -265,6 +265,8 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
     || (totalRounds && t.roundNum > totalRounds)
   );
   const podium = isFinished ? americanoPodium(standings) : null;
+  // Finalizado antes de la última ronda: las rondas que no se jugaron no se enseñan como futuras
+  const early = isFinished ? roundsShortfall(t) : null;
   // Terminado: se enseña la última ronda jugada en lugar de una ronda actual que ya no existe
   const shownRound = viewingRound ?? (isFinished && t.rounds?.length ? t.rounds.length : null);
 
@@ -289,7 +291,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
         code={code}
         isAdmin={isAdmin}
         copyCode={copyCode}
-        subtitle={isFinished ? "🏁 Torneo finalizado" : `Ronda ${t.roundNum} de ${t.precomputedRounds?.length ? t.precomputedRounds.length : (t.config.maxRounds || "∞")}`}
+        subtitle={isFinished ? finishedSubtitle(t) : `Ronda ${t.roundNum} de ${t.precomputedRounds?.length ? t.precomputedRounds.length : (t.config.maxRounds || "∞")}`}
         onEdit={isAdmin ? onEditTournament : undefined}
       />
       <div className="p-4">
@@ -312,6 +314,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
         {tab === "courts" && (
           <>
             {podium?.champion && <PodiumCard podium={podium} hasThird={!!podium.third} finished />}
+            <EarlyFinishNotice shortfall={early} />
             {/* ── Filtro por jugador ── */}
             <div className="w-full sm:max-w-xs mb-4">
               <label className="text-xs text-gray-500 font-semibold block mb-1.5">🔍 Filtrar por jugador</label>
@@ -354,6 +357,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
                 useLevels={!!t.config.useLevels}
                 showLevelsToggle={showLevelsEff}
                 search={search}
+                finishedEarly={!!early}
               />
             ) : (
               <>
@@ -361,7 +365,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
                 {(t.precomputedRounds?.length || t.rounds?.length > 0) && (
                   <div className="flex gap-1.5 overflow-x-auto pb-1 mb-4">
                     {t.precomputedRounds?.length
-                      ? t.precomputedRounds.map((_, i) => {
+                      ? t.precomputedRounds.slice(0, early ? t.rounds.length : undefined).map((_, i) => {
                           const rNum = i + 1;
                           const isCurrent = rNum === t.roundNum;
                           const isFuture = rNum > t.roundNum;
@@ -410,7 +414,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
                 )}
 
                 {shownRound !== null ? (
-                  (t.precomputedRounds?.length && shownRound > t.roundNum) ? (
+                  (t.precomputedRounds?.length && !early && shownRound > t.roundNum) ? (
                     <FutureRound
                       manual={t.config.matchmaking === "manual"}
                       courtNames={t.config.courtNames}
@@ -459,7 +463,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
           </>
         )}
         {tab === "standings" && (
-          <StandingsAmericano labels={standingsLabels(t.config)} rows={standings} rounds={t.rounds} podium={podium} finished={isFinished} roundNum={t.roundNum} useLevels={!!t.config.useLevels && t.config.mode !== "pairs"} isAdmin={seeLevels} showLevelsToggle={showLevelsEff} setShowLevelsToggle={setShowLevelsToggle} />
+          <StandingsAmericano labels={standingsLabels(t.config)} rows={standings} rounds={t.rounds} podium={podium} finished={isFinished} early={early} roundNum={t.roundNum} useLevels={!!t.config.useLevels && t.config.mode !== "pairs"} isAdmin={seeLevels} showLevelsToggle={showLevelsEff} setShowLevelsToggle={setShowLevelsToggle} />
         )}
         {tab === "history" && (
           <>
@@ -485,7 +489,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
               Reglas del Torneo Americano
             </h3>
             <ul className="text-[#cbd5e1] text-sm leading-[1.6] pl-5 list-disc">
-              {generateRules(t.type, t.config, { numRounds: t.precomputedRounds?.length }).map((rule, i) => (
+              {generateRules(t.type, t.config, { numRounds: early ? early.played : t.precomputedRounds?.length }).map((rule, i) => (
                 <li key={i} className="mb-2.5">
                   {rule}
                 </li>
@@ -496,7 +500,7 @@ export default function PlayAmericano({ t, serverT, code, isAdmin, persist, copy
         {tab === "descansos" && anyoneRests(t.precomputedRounds) && (
           <div className="max-w-lg mx-auto">
             <p className="text-xs text-gray-500 font-semibold mb-3">Jugadores que descansan por ronda</p>
-            {t.precomputedRounds.map((round, i) => {
+            {t.precomputedRounds.slice(0, early ? t.rounds.length : undefined).map((round, i) => {
               const rNum = i + 1;
               const isCurrent = rNum === t.roundNum;
               const names = round.sittingOut?.length
@@ -688,9 +692,9 @@ function FilteredCurrentRound({ t, isAdmin, ls, setLs, onSave, onEdit, onDelete,
   );
 }
 
-function AllRoundsPlayerView({ t, isAdmin, ls, setLs, onSave, onEdit, onDelete, matchesSearch, useLevels, showLevelsToggle, search }) {
+function AllRoundsPlayerView({ t, isAdmin, ls, setLs, onSave, onEdit, onDelete, matchesSearch, useLevels, showLevelsToggle, search, finishedEarly }) {
   const hasPast = (t.rounds || []).length > 0;
-  const hasFuture = t.precomputedRounds && t.precomputedRounds.length > t.roundNum;
+  const hasFuture = !finishedEarly && t.precomputedRounds && t.precomputedRounds.length > t.roundNum;
 
   if (!hasPast && !hasFuture && !t.currentRound?.length) {
     return <div className="text-center text-gray-600 py-8 text-sm">Aún no hay rondas</div>;
@@ -728,7 +732,7 @@ function AllRoundsPlayerView({ t, isAdmin, ls, setLs, onSave, onEdit, onDelete, 
           showLevelsToggle={showLevelsToggle}
         />
       )}
-      {t.precomputedRounds && t.precomputedRounds
+      {!finishedEarly && t.precomputedRounds && t.precomputedRounds
         .slice(t.roundNum)
         .map((round, i) => (
           <FutureRound
@@ -962,7 +966,7 @@ function CourtsAmericano({ t, isAdmin, canRename, ls, setLs, allSaved, onSave, o
       {confirmFinishNow && (
         <SimpleModal
           icon="🏁"
-          message="Al finalizar el torneo los resultados de esta ronda se cierran y ya no se podrán modificar. ¿Finalizar el torneo?"
+          message={finishNowMessage(t)}
           confirmLabel="Finalizar"
           danger={false}
           onClose={() => setConfirmFinishNow(false)}
@@ -1288,10 +1292,20 @@ function WarningsBanner({ warnings, manual }) {
   );
 }
 
-function StandingsAmericano({ rows, rounds, podium, finished, roundNum, useLevels, isAdmin, showLevelsToggle, setShowLevelsToggle, labels }) {
+function EarlyFinishNotice({ shortfall }) {
+  if (!shortfall) return null;
+  return (
+    <div data-testid="aviso-finalizado-antes" className="mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[13px] font-semibold">
+      ⚠️ Torneo finalizado antes de tiempo: se jugaron {shortfall.played} de {shortfall.total} rondas. La clasificación cuenta solo las rondas jugadas.
+    </div>
+  );
+}
+
+function StandingsAmericano({ rows, rounds, podium, finished, early, roundNum, useLevels, isAdmin, showLevelsToggle, setShowLevelsToggle, labels }) {
   return (
     <>
     {podium?.champion && <PodiumCard podium={podium} hasThird={!!podium.third} finished />}
+    <EarlyFinishNotice shortfall={early} />
     <div className="bg-[#0f172a] rounded-xl overflow-hidden mb-4">
       <div className="pt-3.5 px-4 pb-1 flex items-center justify-between">
         <div className="font-extrabold text-[15px] text-[#f1f5f9]">{standingsTitle(roundNum, finished)}</div>
